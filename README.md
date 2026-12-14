@@ -8,10 +8,10 @@ This is a small project that demonstrates what I described in https://github.com
 With lazy authentication (`quarkus.http.auth.proactive=false` in `application.properties`) and `@RunOnVirtualThread` on the Quarkus REST resources (`V1Resource`, `GreetingResource`), the following run on a Quarkus-managed virtual thread (`quarkus-virtual-thread-*`), not only the resource method:
 
 * the custom `HttpAuthenticationMechanism` (`MyAuthMechanism`)
-* the custom `IdentityProvider` (`MyAuthIdentityProvider`), which does a blocking `Thread.sleep`, both inside and outside `AuthenticationRequestContext.runBlocking`
+* the custom `IdentityProvider` (`MyAuthIdentityProvider`), which does a blocking `Thread.sleep`, either inside or outside `AuthenticationRequestContext.runBlocking` depending on `myauth.identity-provider.use-context-run-blocking` (default `true`)
 * the JAX-RS `ContainerRequestFilter` and `ContainerResponseFilter` (`ReqIdRequestFilter`, `ReqIdResponseFilter`)
 
-This behaviour is desired but not documented.  In the [accepted answer](https://github.com/quarkusio/quarkus/discussions/48263#discussioncomment-13388252) a Quarkus security maintainer explained that the Vert.x handler that offloads to the virtual thread runs before Quarkus security and JAX-RS filters.  The Quarkus [virtual threads guide](https://github.com/quarkusio/quarkus/blob/4.0.2/docs/src/main/asciidoc/virtual-threads.adoc#L467) (4.0.2) does not promise it and refers to filters and interceptors that are "not run on the virtual thread".  Inferred: an upstream change could alter it without a migration note, hence these tests.
+This behaviour is desired but not documented.  In the [accepted answer](https://github.com/quarkusio/quarkus/discussions/48263#discussioncomment-13388252) a Quarkus security maintainer wrote that it "does look like" the Vert.x handler that offloads to the virtual thread runs early, before Quarkus security components and JAX-RS filters.  The Quarkus [virtual threads guide](https://github.com/quarkusio/quarkus/blob/4.0.2/docs/src/main/asciidoc/virtual-threads.adoc#L467) (4.0.2) does not promise it and refers to filters and interceptors that are "not run on the virtual thread".  Inferred: an upstream change could alter it without a migration note, hence these tests.
 
 Tests (all `@QuarkusTest` classes under `src/test`, run by `./gradlew test` despite the `IT` suffix on some):
 
@@ -32,7 +32,8 @@ Caveat: the assertions match the thread name, not `Thread.isVirtual()`.  Quarkus
 CI ([`ci.yaml`](.github/workflows/ci.yaml)) runs `./gradlew clean test integrationTest` on pushes to and pull requests against `main`.  Dependabot opens daily Gradle update PRs, including Quarkus bumps ([`dependabot.yaml`](.github/dependabot.yaml)), and [`dependaflows.yaml`](.github/workflows/dependaflows.yaml) approves them and enables auto-merge.  The `test` job is a required status check on `main` (branch protection, checked through the GitHub API on 2026-12-14), so a red run blocks that auto-merge.
 
 * Green: on the Quarkus version in `build.gradle.kts`, the auth mechanism, identity provider and both filters ran on `quarkus-virtual-thread-*` threads.  The behaviour is preserved.
-* Red with `Expected all threads in <component> to be virtual threads, but found: [...]` or `No logs with thread names found for component: <component>`: the behaviour has probably changed.  The message lists the thread names that were seen.  Investigate before merging the bump.
+* Red in `VirtualThreadAuthIT` or `VirtualThreadAuthWithoutRunBlockingIT` with `Expected all threads in <component> to be virtual threads, but found: [...]` or `No logs with thread names found for component: <component>`: the behaviour has probably changed.  The first message lists the thread names that were seen.  Investigate before merging the bump.
+* Red in `GreetingResourceTest` with `Expected at least one log entry from a virtual thread. Captured threads: [...]`: the resource method itself no longer ran on a `quarkus-virtual-thread-*` thread, which is the documented `@RunOnVirtualThread` behaviour rather than the undocumented one above.  Investigate before merging the bump.
 * Red for any other reason (compilation, dependency resolution, application start-up, unexpected HTTP status): not by itself a signal about the behaviour.  Read the "Gradle Tests" report in the run's job summary (written by `dorny/test-reporter`) and the `test-reports` artifact before drawing a conclusion.
 
 ## How to use
@@ -55,7 +56,6 @@ Logs in (1) should be from `quarkus-virtual-thread`s, with no Quarkus errors, li
 2026-12-14 12:19:23,322 INFO  [com.beachape.filters.ReqIdResponseFilter] (quarkus-virtual-thread-1) [Thread:quarkus-virtual-thread-1] Processing response in ReqIdResponseFilter
 2026-12-14 12:19:23,322 INFO  [com.beachape.filters.ReqIdResponseFilter] (quarkus-virtual-thread-1) [Thread:quarkus-virtual-thread-1] Using existing request ID: bb011994-3bf9-49b3-bf32-7189a45e9fb3
 ```
-
 
 --
 
