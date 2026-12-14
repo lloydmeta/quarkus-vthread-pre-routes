@@ -34,7 +34,7 @@ CI ([`ci.yaml`](.github/workflows/ci.yaml)) runs `./gradlew clean test integrati
 * Green: on the Quarkus version in `build.gradle.kts`, the auth mechanism, identity provider and both filters ran on `quarkus-virtual-thread-*` threads.  The behaviour is preserved.
 * Red in `VirtualThreadAuthIT` or `VirtualThreadAuthWithoutRunBlockingIT` with `Expected all threads in <component> to be virtual threads, but found: [...]` or `No logs with thread names found for component: <component>`: the behaviour has probably changed.  The first message lists the thread names that were seen.  Investigate before merging the bump.
 * Red in `GreetingResourceTest` with `Expected at least one log entry from a virtual thread. Captured threads: [...]`: the resource method itself no longer ran on a `quarkus-virtual-thread-*` thread, which is the documented `@RunOnVirtualThread` behaviour rather than the undocumented one above.  Investigate before merging the bump.
-* Red for any other reason (compilation, dependency resolution, application start-up, unexpected HTTP status): not by itself a signal about the behaviour.  Read the "Gradle Tests" report in the run's job summary (written by `dorny/test-reporter`) and the `test-reports` artifact before drawing a conclusion.
+* Red for any other reason (compilation, dependency resolution, application start-up, unexpected HTTP status): not by itself a signal about the behaviour.  Read the test report that the "Publish Test Results" step (`dorny/test-reporter`) writes to the run's job summary, headed "N passed, N failed and N skipped", and the `test-reports` artifact before drawing a conclusion.
 
 ## How to use
 
